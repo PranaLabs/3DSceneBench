@@ -18,7 +18,7 @@ Verifier numbers are permanent and never reused, so a gap (F2.5, F2.7, F3.4) is 
 
 ## 1. Gate
 
-A world that fails the gate scores 0 on every functionality level. Appearance and geometry still run if the scene loads.
+A world that fails the gate fails its rigid-object tests (F2 and F3) and the tasks the grader's executors carry out (F4.1 to F4.6): they score 0. Package tasks (F4.7), which run their own checks, and the tests of non-rigid objects still run and count. Appearance and geometry still run if the scene loads.
 
 | No. | Verifier | Passes when |
 |---|---|---|
