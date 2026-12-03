@@ -145,19 +145,9 @@
       });
     });
     draw();
-    var s = $('#board-source');
-    if (s) s.textContent = R.builds_l0 + ' builds at L0, ' + R.table.length + ' configurations. Data generated ' + R.generated + '.';
   }
 
   /* ---------- Landing page ---------- */
-  function ticker(R, rooms) {
-    var el = $('#ticker');
-    if (!el) return;
-    var items = [rooms.length + ' scenes', rooms.reduce(function (n, r) { return n + (r.tasks || 0); }, 0) + ' tasks', '8 pictures in', '1 working world out', 'MuJoCo 3.14', 'Genesis 1.4.3', 'Appearance', 'Geometry', 'Functionality'];
-    if (R) items.splice(2, 0, R.table.length + ' agent configurations', R.builds + ' graded builds');
-    var h = items.map(function (t) { return '<span>' + esc(t) + '</span><i>◆</i>'; }).join('');
-    el.innerHTML = h + h;
-  }
   // Scene names for the scene strip, as in the paper's scene catalog (Table 2).
   var NAMES = {"001": "Gym", "002": "Breakfast Café", "003": "Shared Office", "004": "Operating Room", "005": "Living Room", "006": "Bathroom", "007": "Music Recording Studio", "008": "Accessible Bathroom", "009": "Laundry Room", "010": "Hotel Room", "011": "Convenience Store", "012": "Cozy Bedroom", "013": "Housekeeping Room", "014": "Pump Repair Workshop", "015": "Childbirth Room", "016": "Dining Room", "017": "Biology Lab", "018": "Poolside Living Room", "019": "Pipe Maintenance Room", "020": "Restaurant Kitchen", "021": "Package Sorting Center", "022": "Outdoor Gear Store", "023": "Furniture Assembly Workshop", "024": "Electronics Repair Workshop", "025": "Data Center", "026": "Coffee Shop", "027": "Rehabilitation Center", "028": "Auto Repair Workshop", "029": "Supermarket", "030": "Hospital Room", "031": "Udon Restaurant", "032": "School Office", "033": "Metalworking Workshop", "034": "Chemistry Lab", "035": "Car Assembly Factory", "036": "Art Studio", "037": "Children's Room", "038": "Carpentry Workshop", "039": "Home Kitchen", "040": "Bakery", "041": "Humanoid Testing Lab", "042": "Fast Food Restaurant", "043": "Bedroom", "044": "Library", "045": "Electronics Lab", "046": "Photon Lab", "047": "Garage", "048": "Home Office", "049": "Package Returns Center"};
   function wall(rooms) {
@@ -294,25 +284,6 @@
     });
     rows.forEach(function (li) { $('.track i', li).style.width = '0%'; });
     onSeen(lanes, function () { draw(true); }, 0.25);
-  }
-  function findings(R) {
-    if (!R) return;
-    var T = R.table, by = function (k) { return T.slice().sort(function (a, b) { return b[k] - a[k]; })[0]; };
-    var bA = by('A'), bF = by('F'), bFull = by('tasks_full_pct'), L = R.levels.slice(0, 4);
-    var d = function (k) { return avg(L.map(function (r) { return r.L1[k] - r.L0[k]; })); };
-    var sg = function (v) { return (v >= 0 ? '+' : '') + fmt(v); };
-    var nums = { bestA: bA.A, bestF: bF.F, bestFull: bFull.tasks_full_pct, l1G: L.length ? d('G') : null };
-    var set = function (id, t) { var e = document.getElementById(id); if (e) e.textContent = t; };
-    set('f1', bA.agent + ', ' + bA.effort + ' effort. From cameras the agent never saw, the best worlds look close to the scene.');
-    set('f2', bF.agent + ', ' + bF.effort + ' effort. Once the same worlds are pushed, opened and used, the score falls by almost half.');
-    set('f3', bFull.agent + ', ' + bFull.effort + ' effort. Even the strongest agents finish about a quarter of a scene\'s tasks completely.');
-    if (L.length) set('f4', 'Level L1 adds an inventory, measurements and depth. The four strongest configurations gain ' + sg(d('G')) + ' on geometry and ' + sg(d('F')) + ' on functionality; appearance moves ' + sg(d('A')) + '.');
-    $$('[data-num]').forEach(function (b) {
-      var v = nums[b.dataset.num];
-      if (v == null) { b.closest('.finding').hidden = true; return; }
-      onSeen(b, function () { countUp(b, v, 1, b.dataset.prefix, b.dataset.suffix); }, 0.6);
-    });
-    set('n-builds', R.builds); set('n-configs', T.length);
   }
   function landing() {
     var R = window.SB_RESULTS, rooms = window.SB_ROOMS || [];
