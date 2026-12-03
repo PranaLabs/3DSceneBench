@@ -10,7 +10,7 @@ Follow "Getting started" in [README.md](README.md), in its order: Requirements, 
 
 1. Check that Docker is running and Python is 3.12 or newer. Say what is missing; do not install Docker yourself.
 2. From the repository root: `uv tool install harbor==0.23.0` and `uv tool install huggingface_hub`, then `harbor auth login`. The login needs the person: ask them to do it.
-3. `harbor download pranalabs-ai-team/3dscenebench-mini@v1.0.0` writes the folder `3dscenebench-mini/` with seven tasks, one for each scene of 3DSceneBench mini.
+3. `harbor download pranalabs-ai-team/3dscenebench-mini@v4.0.0` writes the folder `3dscenebench-mini/` with seven tasks, one for each scene of 3DSceneBench mini.
 4. **The image models.** The person must accept the DINOv3 licence on its Hugging Face page and run `hf auth login` themselves; ask them, and wait. Then download the three models as the README's "Requirements" shows.
 5. **The grader.** Build both images with exactly these names: `docker/build.sh 3dscenebench:v1.0.0`, then `docker/build_grader.sh 3dscenebench-grader:v1.0.0 3dscenebench:v1.0.0`. Every task grades with `3dscenebench-grader:v1.0.0`, so another name will not be found.
 6. Check the memory Docker may use against the table in the README's "Requirements": three scenes need 48 GB to grade. Say which scenes the machine cannot grade before you run them.

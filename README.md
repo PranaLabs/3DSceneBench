@@ -117,12 +117,12 @@ cd 3DSceneBench
 uv tool install harbor==0.23.0
 uv tool install huggingface_hub
 harbor auth login
-harbor download pranalabs-ai-team/3dscenebench-mini@v1.0.0
+harbor download pranalabs-ai-team/3dscenebench-mini@v4.0.0
 ```
 
 The last command writes a folder `3dscenebench-mini/` with seven task folders, one for each scene of 3DSceneBench mini. Run everything below from the repository root.
 
-`v1.0.0` is our release tag. Harbor Hub numbers every upload on its own, so its page shows this release as version 3.0.1, revision 4 (revisions 1 to 3 were test uploads on Nov 13). The tag always fetches revision 4; `harbor version list pranalabs-ai-team/3dscenebench-mini` shows which revision each tag points to. Revision 4's content hash is `sha256:cdd93158d34a58af561e8927c0d5f8ea67fb003d05b9954ed4ad10001c096dab`; `harbor version show pranalabs-ai-team/3dscenebench-mini@v1.0.0` prints it.
+`v4.0.0` is our release tag, and Harbor Hub shows the same number: version 4.0.0, revision 5. The tag always fetches revision 5; `harbor version list pranalabs-ai-team/3dscenebench-mini` shows which revision each tag points to. Revision 5's content hash is `sha256:3503e640d797565362aa6f5b5cc7bfcd8c898f2fa18c6e45aaef3fc61865ae4b`; `harbor version show pranalabs-ai-team/3dscenebench-mini@v4.0.0` prints it. Compared with the first release, `v4.0.0` stops the agent at exactly 3 hours, states the token budget with reasoning included, words relations as the grader checks them, leaves out the two lines the grader does not score, and has no non-rigid section in the four rooms that have no non-rigid objects to grade. The pictures, reference rooms and verifiers are the same. The first release, `v1.0.0`, still fetches revision 4 (Hub version 3.0.1).
 
 | Scene | Category | Objects | Memory to grade | Task folder |
 |---|---|---|---|---|
