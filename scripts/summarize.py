@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Print one table of a job's scores: a row per scene, and the mean over the scenes that were graded.
+"""Print one table of a job's scores: a row per build, and the mean over the scenes that were graded.
 
     python3 scripts/summarize.py jobs/<your job>
 
-Reads each trial's verifier/reward.json. A scene with no reward (still running, or the grader failed) is listed as such and
-left out of the mean. Needs only the Python standard library.
+Reads each trial's verifier/reward.json. A build with no reward (still running, or the grader failed) is listed as such and
+left out of the mean. The mean is the paper's: the graded builds of each scene are averaged first (a job run with
+`-k 3` has three builds of each scene), then the scenes. Needs only the Python standard library.
 """
 
 import glob, json, os, sys
@@ -48,11 +49,16 @@ def main():
         else:
             print(f"{name:<{width}}  " + "  ".join(f"{r.get(k, float('nan')):>13.1f}" for _, k in COLS))
     if graded:
-        mean = [sum(r.get(k, 0.0) for r in graded) / len(graded) for _, k in COLS]
+        scenes = {}  # scene -> its graded builds, so each scene counts once however many builds it has
+        for name, r in found:
+            if r and r.get("reward") is not None:
+                scenes.setdefault(name, []).append(r)
+        per = [[sum(r.get(k, 0.0) for r in rs) / len(rs) for _, k in COLS] for rs in scenes.values()]
+        mean = [sum(p[i] for p in per) / len(per) for i in range(len(COLS))]
         print(
             f"{'mean':<{width}}  "
             + "  ".join(f"{m:>13.1f}" for m in mean)
-            + f"   ({len(graded)} of {len(found)} graded)"
+            + f"   ({len(graded)} of {len(found)} graded, {len(scenes)} scene{'' if len(scenes) == 1 else 's'})"
         )
 
 

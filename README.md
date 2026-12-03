@@ -198,11 +198,13 @@ Harbor starts your agent inside each scene's container, the agent builds the wor
 harbor run -p 3dscenebench-mini -i "3dscenebench-003-l0" -a claude-code -m anthropic/<model> --ak disallowed_tools=WebFetch,WebSearch
 ```
 
-**Step 2. Run all seven.**
+**Step 2. Run all seven, as in the paper.**
 
 ```bash
-harbor run -p 3dscenebench-mini -a claude-code -m anthropic/<model> --ak disallowed_tools=WebFetch,WebSearch -n 1
+harbor run -p 3dscenebench-mini -a claude-code -m anthropic/<model> --ak disallowed_tools=WebFetch,WebSearch --ak reasoning_effort=high -k 3 -n 1
 ```
+
+This is the paper's setup: high reasoning effort (`reasoning_effort=high`), and three builds of every scene (`-k 3`), averaged per scene and then over the scenes. Codex takes the same `--ak reasoning_effort=high`. [docs/ENTRANTS.md](docs/ENTRANTS.md#5-way-1-your-agent-works-in-the-tasks-container) has the commands for each agent.
 
 **Step 3. Read your scores.**
 
