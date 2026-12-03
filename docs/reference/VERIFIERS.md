@@ -57,7 +57,7 @@ Geometry looks at the world as submitted, before any simulation.
 
 A reference object with no partner is missing, and every check on it fails. An object found under another word keeps its verifiers; the word is reported as word accuracy, not scored.
 
-**Weights.** Every geometry part is a mean weighted by object. An object a robot task moves or places things on weighs 2. An object with n moving parts weighs 1 + ln(n). Everything else weighs 1.
+**Weights.** Every geometry part is a mean weighted by object. An object a robot task moves or places things on weighs 2. An object with n moving parts weighs 1 + ln(n). Everything else weighs 1. An object that fits more than one of these takes the largest, so a task object with n moving parts weighs max(2, 1 + ln(n)).
 
 **Groups.** Five or more small objects of one word under one container (books on a shelf, fries in a tray) are scored as one object: present, about as many (within 30%), in the right region, and at rest. A group weighs the larger of 1 + ln(members) and its heaviest member's weight.
 
