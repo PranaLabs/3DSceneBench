@@ -82,6 +82,28 @@ class SoftTasks(unittest.TestCase):
             any("nonrigid_case" in f for _, _, fs in os.walk(os.path.join(self.tmp, "publicTrue")) for f in fs)
         )
 
+    def test_a_case_with_no_units_writes_a_rigid_task(self):
+        """A room whose non-rigid case admitted no unit gets no non-rigid section (rooms 019, 022, 027 and 040 of mini
+        asked for nonrigid.json "in this room" with nothing to score)."""
+        from sbv.nonrigid import schema as NS
+
+        with tempfile.TemporaryDirectory() as tmp:
+            room, results = os.path.join(tmp, "room"), os.path.join(tmp, "results")
+            os.makedirs(room)
+            os.makedirs(results)
+            self.assertEqual(M.nonrigid_case(results, room), (None, None))  # no side file: a rigid room
+            with open(NS.side_file(room), "w") as f:
+                json.dump(dict(schema="nonrigid/v1", objects=[]), f)
+            case = NS.side_file(results, NS.CASE)
+            with open(case, "w") as f:
+                json.dump(dict(schema="nonrigid_case/v1", units=[]), f)
+            path, why = M.nonrigid_case(results, room)
+            self.assertIsNone(path)
+            self.assertIn("no admitted units", why)
+            with open(case, "w") as f:
+                json.dump(dict(schema="nonrigid_case/v1", units=[dict(id="S1.cushion__0", kind="soft_body")]), f)
+            self.assertEqual(M.nonrigid_case(results, room), (case, None))
+
     def test_the_private_grader_runs_the_soft_verifiers_last(self):
         self.assertEqual(json.loads(self.read("privateTrue", "tests", "nonrigid_case.json"))["room"], "room")
         self.assertIn("COPY case.json nonrigid_case.json /tests/", self.read("privateTrue", "tests", "Dockerfile"))
