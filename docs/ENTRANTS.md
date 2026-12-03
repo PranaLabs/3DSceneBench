@@ -197,7 +197,11 @@ Then get the tasks. They are not in this repository: `harbor download pranalabs-
 
 ## 5. Way 1: your agent works in the task's container
 
-Harbor starts each task's container, gives your agent the instruction, and lets it work with 2 CPUs and 16 GB of memory. The run goes on until it reaches the task's budget: a wall-clock work time or a number of output tokens (everything the model generates, its reasoning included), whichever comes first. The budget is the same for every task, whatever its room: 3 hours or 10,000,000 output tokens. The scene in `/output/scene` when the run stops is scored.
+Harbor starts each task's container, gives your agent the instruction, and lets it work with 2 CPUs and 16 GB of memory. The budget is the same for every task, whatever its room: 3 hours and 10,000,000 output tokens. Output tokens are everything the model generates, its reasoning included.
+
+**Time.** Harbor stops your agent after 3 hours. The task's `task.toml` sets this: `[agent] timeout_sec = 10800`. The scene in `/output/scene` at that moment is graded. Changing the time limit makes the run not count: we do not accept an entry run with `--timeout-multiplier` or `--agent-timeout-multiplier`, with the agent's `override_timeout_sec` or `max_timeout_sec` in the job config, or with an edited `task.toml`.
+
+**Output tokens.** They are counted from your run's Harbor record: `n_output_tokens` in the trial's `result.json`. Harbor's built-in agents report it. For OpenCode we add the reasoning tokens from its `trajectory.json`, because OpenCode counts them apart. A run over 10,000,000 output tokens scores 0. So does a run whose record has no output-token count. Nothing stops your agent at the token limit, so your agent must watch its own count.
 
 The instruction's "Budget" section and `task.toml` (`[metadata]` `budget_minutes` and `budget_output_tokens`) give the task's budget. Inside the container, `time_left` prints the time used and the time left. It counts from the container's start, a little before your agent starts, so it never shows more time than the run really has. Output tokens are counted outside the container, so `time_left` cannot show them.
 
@@ -225,7 +229,7 @@ harbor run -p 3dscenebench-mini -a scenebench_harbor.agents:OpenCode -m openrout
 
 The key for the first two comes from `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. Do not pass `--ak version=...`: the container cannot install another version, so the task would stop at setup. To reach your model through a proxy, add `--allow-agent-host <proxy host>` and set `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL`. The proxy may pass only your agent's model calls. Other agents that install themselves when a task starts (Gemini CLI and others) cannot run here, because the container has no network to install them.
 
-Your own agent: write a class in Harbor's agent style (see Harbor's docs on custom agents). It calls its model from the Harbor process on your machine and runs its commands in the container with Harbor's `environment.exec`. Pass its import path:
+Your own agent: write a class in Harbor's agent style (see Harbor's docs on custom agents). It calls its model from the Harbor process on your machine and runs its commands in the container with Harbor's `environment.exec`. It must set `context.n_output_tokens` to all the output tokens its model generated, reasoning included. Without that count its runs score 0. Pass its import path:
 
 ```bash
 harbor run -p 3dscenebench-mini -a my_package.my_agent:MyAgent -n 1
@@ -328,7 +332,7 @@ We review every run we list:
 - we look through its trajectory for web, web-fetch and image tool calls, and for model API calls made from commands or scripts;
 - a model judges each rewarded run against the task and these rules, and a person reads every finding.
 
-A run caught breaking a rule scores 0 on that task. We do not accept an entry whose settings bring outside material in (mounted folders, extra instructions or system prompts, agent memory, an earlier run's trajectory), turn the web tools back on, or change the task, its timeouts or its resources. A run over the budget is listed for review. Tell us if you think a finding is wrong.
+A run caught breaking a rule scores 0 on that task. A run over the budget scores 0 on that task too: more than 3 hours of agent time, more than 10,000,000 output tokens, or no output-token count in its Harbor record. We do not accept an entry whose settings bring outside material in (mounted folders, extra instructions or system prompts, agent memory, an earlier run's trajectory), turn the web tools back on, or change the task, its timeouts or its resources. Tell us if you think a finding is wrong.
 
 | Allowed | Not allowed |
 |---|---|

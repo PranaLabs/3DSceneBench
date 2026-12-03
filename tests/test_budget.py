@@ -1,7 +1,7 @@
 """A room's budget.json sets its grader's CPUs, memory and minutes in task.toml; the agent's budget is the same for
 every task, whatever its level or room (work minutes and output tokens, --budget MINUTESm:TOKENS), and is written in
-task.toml [metadata], in [agent] timeout_sec (the minutes plus 15 min of margin) and in the instruction; a wrong budget
-stops the run."""
+task.toml [metadata], in [agent] timeout_sec (the minutes exactly: Harbor stops the agent then) and in the instruction;
+a wrong budget stops the run."""
 
 import contextlib, io, json, os, tempfile, tomllib, unittest
 from unittest import mock
@@ -50,8 +50,10 @@ def made(work, *extra):
 
 
 TEXT = (
-    "You can work for up to 3 hours or generate up to 10,000,000 output tokens (your reasoning included), whichever\n"
-    "comes first. Then the run stops, and the verifiers score the scene that is in `/output/scene` at that moment.\n"
+    "You can work for up to 3 hours. Then Harbor stops your agent, and the verifiers score the scene that is in\n"
+    "`/output/scene` at that moment.\n"
+    "You can generate up to 10,000,000 output tokens, your reasoning included. They are counted from your run's\n"
+    "Harbor record. A run over that number scores 0, and so does a run whose record has no count.\n"
     "Run `time_left` to see how much time is left. It never shows more than you have. You have 2 CPUs and 16 GB of memory."
 )
 
@@ -62,7 +64,7 @@ class Budget(unittest.TestCase):
         toml = read("private", "task.toml")
         self.assertIn("cpus = 8\nmemory_mb = 8192\n", toml)
         self.assertIn("timeout_sec = 5400.0\n", toml)
-        self.assertIn("[agent]\ntimeout_sec = 11700.0\n", toml)  # 3 h + 15 min
+        self.assertIn("[agent]\ntimeout_sec = 10800.0\n", toml)  # 3 h exactly: Harbor stops the agent then
         self.assertIn(
             "### Budget\n\n" + TEXT + "\n\n## Input files", read("private", "instruction.md")
         )  # without levels too
@@ -90,7 +92,7 @@ class Budget(unittest.TestCase):
                 self.assertEqual(
                     (t["metadata"]["budget_minutes"], t["metadata"]["budget_output_tokens"]), (180, 10_000_000)
                 )
-                self.assertEqual(t["agent"]["timeout_sec"], 180 * 60.0 + 15 * 60)  # Harbor's backstop only
+                self.assertEqual(t["agent"]["timeout_sec"], 180 * 60.0)  # Harbor stops the agent at the budget
                 self.assertIn("### Budget\n\n" + TEXT + "\n\n", read(side, "instruction.md", lv))
             pub, priv = (tomllib.loads(read(side, "task.toml", lv)) for side in ("public", "private"))
             self.assertEqual(
@@ -108,11 +110,11 @@ class Budget(unittest.TestCase):
             t = tomllib.loads(read("public", "task.toml", lv))
             self.assertEqual(
                 (t["metadata"]["budget_minutes"], t["metadata"]["budget_output_tokens"], t["agent"]["timeout_sec"]),
-                (90, 250000, 6300.0),
+                (90, 250000, 5400.0),
             )
-            self.assertIn(
-                "up to 90 minutes or generate up to 250,000 output tokens", read("public", "instruction.md", lv)
-            )
+            text = read("public", "instruction.md", lv)
+            self.assertIn("You can work for up to 90 minutes. Then Harbor stops your agent", text)
+            self.assertIn("You can generate up to 250,000 output tokens, your reasoning included.", text)
         for bad in ("l1=120m:500000", "0m:1000", "60m", "60m:x"):
             err = io.StringIO()
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):

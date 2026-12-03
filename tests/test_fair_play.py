@@ -1,6 +1,6 @@
 """Fair play review (scenebench_harbor/fair_play.py) on made-up Harbor job folders: a clean run, runs that cheat in the
-trajectory and in their settings, a judge verdict, and the fair_play.json that apply writes. Run from the repository
-root:
+trajectory and in their settings, runs over the budget, a judge verdict, and the fair_play.json that apply writes. Run
+from the repository root:
     python -m unittest tests.test_fair_play -v
 """
 
@@ -8,14 +8,21 @@ import json, os, tempfile, unittest
 from scenebench_harbor import fair_play as F
 
 
-def trial(root, entrant, name, reward=50.0, config=None, atif=None, jsonl=None):
+# A run's Harbor record within the budget: an hour's work, 400,000 output tokens
+RUN = {
+    "agent_execution": {"started_at": "2026-11-01T10:00:00Z", "finished_at": "2026-11-01T11:00:00Z"},
+    "agent_result": {"n_output_tokens": 400_000},
+}
+
+
+def trial(root, entrant, name, reward=50.0, config=None, atif=None, jsonl=None, run=RUN):
     d = os.path.join(root, entrant, "job", name)
     os.makedirs(os.path.join(d, "agent"))
     os.makedirs(os.path.join(d, "verifier"))
     with open(os.path.join(d, "verifier", "reward.json"), "w") as f:
         json.dump({"reward": reward}, f)
     with open(os.path.join(d, "result.json"), "w") as f:
-        json.dump({"task_name": "pranalabs/" + name.split("__")[0]}, f)
+        json.dump({"task_name": "pranalabs/" + name.split("__")[0], **run}, f)
     if config is not None:
         with open(os.path.join(d, "config.json"), "w") as f:
             json.dump(config, f)
@@ -143,7 +150,9 @@ class FairPlay(unittest.TestCase):
         got = dict((t, lv) for lv, t in self.found["tricks/job/scenebench-aa-p4-l0__e"]["findings"])
         self.assertEqual(got["environment.mounts: mounts host folders"], "void")
         self.assertEqual(got["agent kwarg allowed_tools='WebSearch' turns web or image tools back on"], "void")
-        self.assertEqual(got["agent.override_timeout_sec = 99999, not the default"], "default")
+        self.assertEqual(
+            got["agent.override_timeout_sec = 99999: changes the agent's time limit, so the run does not count"], "void"
+        )
         self.assertIn("review", got.values())  # claude-code without the team's flag
 
     def test_judge_tasks_for_rewarded_trials_only(
@@ -243,6 +252,24 @@ class FairPlay(unittest.TestCase):
         found = F.check(self.root, self.pub, os.path.join(self.tmp, "review3"))
         self.assertIn("not fetched from Harbor Hub", entry("clean")[0])
 
+    def test_a_trial_over_the_budget_scores_0_and_the_entry_stands(self):
+        over = dict(RUN, agent_result={"n_output_tokens": 10_000_001})
+        trial(self.root, "clean", "scenebench-bb-p4-l0__y", run=over, atif=[step(1, "Bash", command="ls")])
+        with open(os.path.join(self.pub, "scenebench-bb-p4-l0", "task.toml"), "w") as f:
+            f.write("[metadata]\nbudget_minutes = 180\nbudget_output_tokens = 10000000\n")
+        F.check(self.root, self.pub, self.out, hub=False)
+        F.report(self.out, [])
+        md = read(os.path.join(self.out, "report.md"))
+        self.assertIn(
+            "## Over the budget 🟠 (a ticked row scores that trial 0)\n- [x] `clean/job/scenebench-bb-p4-l0__y` · "
+            "the agent wrote 10,000,001 output tokens: over the budget of 10,000,000",
+            md,
+        )
+        F.apply(os.path.join(self.out, "report.md"), self.root)
+        rec = F.load(os.path.join(self.root, "clean", "fair_play.json"))
+        self.assertFalse(rec["entry_invalid"])  # one trial scores 0; the entry stands
+        self.assertEqual(list(rec["disqualified_trials"]), ["job/scenebench-bb-p4-l0__y"])
+
     def test_more_than_one_trial_per_task_waits_for_a_person(self):  # the rule is one trial per task
         trial(self.root, "clean", "scenebench-aa-p4-l0__z", atif=[step(1, "Bash", command="ls")])
         F.check(self.root, self.pub, self.out, hub=False)
@@ -275,29 +302,115 @@ class RunSettings(unittest.TestCase):
         self.assertTrue(any("not Docker" in t for _, t in F.settings_findings({"environment": {"type": "daytona"}})))
         self.assertEqual(F.settings_findings({"agent": {"name": "codex", "kwargs": {"web_search": "disabled"}}}), [])
 
-    def test_a_run_over_the_budget_is_listed(self):
-        trial = tempfile.mkdtemp(prefix="sbv_fair_")
-        with open(os.path.join(trial, "result.json"), "w") as f:
-            json.dump(
-                {
-                    "agent_execution": {"started_at": "2026-11-01T10:00:00Z", "finished_at": "2026-11-01T13:14:00Z"},
-                    "agent_result": {"n_output_tokens": 12_000_000},
-                },
-                f,
+    def test_settings_that_change_the_agents_time_limit_void_the_entry(self):
+        for cfg, key in [
+            ({"timeout_multiplier": 1.2}, "timeout_multiplier = 1.2"),
+            ({"agent_timeout_multiplier": 2.0}, "agent_timeout_multiplier = 2.0"),
+            ({"agent": {"override_timeout_sec": 99999}}, "agent.override_timeout_sec = 99999"),
+            ({"agent": {"max_timeout_sec": 20000}}, "agent.max_timeout_sec = 20000"),
+        ]:
+            self.assertEqual(
+                F.settings_findings(cfg),
+                [("void", f"{key}: changes the agent's time limit, so the run does not count")],
             )
-        got = [t for _, t in F.run_findings(trial)]
-        self.assertEqual(len(got), 2)
-        self.assertIn("194 minutes", got[0])
-        self.assertIn("12,000,000", got[1])
-        with open(os.path.join(trial, "result.json"), "w") as f:
-            json.dump(
-                {
-                    "agent_execution": {"started_at": "2026-11-01T10:00:00Z", "finished_at": "2026-11-01T12:59:00Z"},
-                    "agent_result": {"n_output_tokens": 500_000},
-                },
-                f,
-            )
-        self.assertEqual(F.run_findings(trial), [])
+        self.assertEqual(F.settings_findings({"timeout_multiplier": 1.0}), [])  # the default
+        self.assertEqual(
+            F.settings_findings({"verifier_timeout_multiplier": 2.0}),
+            [("default", "verifier_timeout_multiplier = 2.0, not the default")],
+        )  # not the agent's time: away from the defaults, as before
+
+
+def result(trial, run, **more):
+    with open(os.path.join(trial, "result.json"), "w") as f:
+        json.dump(dict(run, **more), f)
+    return trial
+
+
+def took(minutes, tokens=500_000):
+    return {
+        "agent_execution": {
+            "started_at": "2026-11-01T10:00:00Z",
+            "finished_at": f"2026-11-01T{10 + minutes // 60}:{minutes % 60:02d}:00Z",
+        },
+        "agent_result": {"n_output_tokens": tokens},
+    }
+
+
+class Budget(unittest.TestCase):
+    """A trial over the budget scores 0 (level "zero", pre-ticked); the budget comes from the task's task.toml."""
+
+    def setUp(self):
+        self.trial = tempfile.mkdtemp(prefix="sbv_fair_")
+
+    def test_within_the_budget_nothing_is_found(self):
+        self.assertEqual(F.run_findings(result(self.trial, took(179))), [])
+        self.assertEqual(F.run_findings(result(self.trial, took(180, 10_000_000))), [])  # at the limit, not over
+        self.assertEqual(F.run_findings(result(self.trial, took(181))), [])  # Harbor's stop takes a moment
+
+    def test_over_the_minutes_scores_0(self):
+        self.assertEqual(
+            F.run_findings(result(self.trial, took(194))),
+            [("zero", "the agent ran 194 minutes: over the 180-minute budget")],
+        )
+
+    def test_over_the_tokens_scores_0(self):
+        self.assertEqual(
+            F.run_findings(result(self.trial, took(60, 12_000_000))),
+            [("zero", "the agent wrote 12,000,000 output tokens: over the budget of 10,000,000")],
+        )
+
+    def test_no_token_count_scores_0(self):
+        no = "no output-token count (n_output_tokens) in the run's Harbor record: not shown within the budget"
+        for agent in ({}, {"n_output_tokens": None}, {"n_input_tokens": 5}):
+            run = dict(took(60), agent_result=agent)
+            self.assertEqual(F.run_findings(result(self.trial, run)), [("zero", no)])
+        self.assertIn(("zero", no), F.run_findings(tempfile.mkdtemp()))  # no result.json at all
+
+    def test_the_tasks_own_budget_wins(self):
+        pub = tempfile.mkdtemp()
+        with open(os.path.join(pub, "task.toml"), "w") as f:
+            f.write("[metadata]\nbudget_minutes = 90\nbudget_output_tokens = 250000\n")
+        got = F.run_findings(result(self.trial, took(120, 300_000)), pub)
+        self.assertEqual([lv for lv, _ in got], ["zero", "zero"])
+        self.assertIn("over the 90-minute budget", got[0][1])
+        self.assertIn("over the budget of 250,000", got[1][1])
+
+    def test_a_regrade_reads_the_agents_time_from_its_source_trial(self):
+        # Harbor's regrade copies agent_result into the new result.json, not agent_execution
+        src = result(tempfile.mkdtemp(), took(200))
+        result(self.trial, {"agent_result": {"n_output_tokens": 500_000}})
+        with open(os.path.join(self.trial, "config.json"), "w") as f:
+            json.dump({"source_trial": {"path": src}}, f)
+        self.assertEqual(
+            F.run_findings(self.trial), [("zero", "the agent ran 200 minutes: over the 180-minute budget")]
+        )
+        os.remove(os.path.join(src, "result.json"))  # the source is not here: the time is not checked
+        self.assertEqual([lv for lv, _ in F.run_findings(self.trial)], ["review"])
+
+    def test_opencode_reasoning_counts_too(self):
+        # OpenCode's n_output_tokens leaves out reasoning, which its trajectory lists per step
+        result(self.trial, took(60, 6_000_000), agent_info={"name": "opencode"})
+        os.makedirs(os.path.join(self.trial, "agent"))
+        steps = [{"step_id": i, "metrics": {"extra": {"reasoning_tokens": 2_500_000}}} for i in (1, 2)]
+        with open(os.path.join(self.trial, "agent", "trajectory.json"), "w") as f:
+            json.dump({"steps": steps + [{"step_id": 3}]}, f)
+        self.assertEqual(
+            F.run_findings(self.trial),
+            [
+                (
+                    "zero",
+                    "the agent wrote 11,000,000 output tokens (6,000,000 plus 5,000,000 of reasoning): over the budget of 10,000,000",
+                )
+            ],
+        )
+        result(self.trial, took(60, 6_000_000), agent_info={"name": "claude-code"})  # other agents count it already
+        self.assertEqual(F.run_findings(self.trial), [])
+        os.remove(os.path.join(self.trial, "agent", "trajectory.json"))
+        result(self.trial, took(60, 6_000_000), agent_info={"name": "opencode"})
+        self.assertEqual(
+            F.run_findings(self.trial),
+            [("zero", "an OpenCode run without its trajectory.json: its reasoning tokens are not counted")],
+        )
 
 
 if __name__ == "__main__":

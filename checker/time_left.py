@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """time_left: how much of the task's time budget is left. In every task container as /usr/local/bin/time_left.
 
-The run stops after the budget's minutes of wall-clock work, or at its output-token limit, whichever comes first. This
-counts the minutes from the container's start, which is a little before the agent starts, and the run's own clock also
-leaves out time lost to model-API outages, so the time it shows as left is never more than the time really left.
-Output tokens are counted outside the container, by the agent's harness: this tool cannot show them.
+Harbor stops the agent after the budget's minutes of wall-clock work. This counts the minutes from the container's
+start, which is a little before the agent starts, so the time it shows as left is never more than the time really left.
+Output tokens are counted outside the container, in the run's Harbor record: this tool cannot show them. A run over the
+budget's output tokens scores 0.
 Usage: time_left [--seconds]   (--seconds: only the whole seconds left, for scripts)"""
 
 import json, os, sys, time
@@ -42,7 +42,7 @@ def report(start, now, minutes, tokens=None):
     lines = [f"Time used: {clock(used)} of {clock(minutes * 60)}.", f"Time left: at least {clock(rest)}."]
     if tokens:
         lines.append(
-            f"The run also stops at {tokens:,} output tokens (your reasoning included); this tool cannot count those."
+            f"A run over {tokens:,} output tokens (your reasoning included) scores 0; this tool cannot count those."
         )
     return "\n".join(lines)
 

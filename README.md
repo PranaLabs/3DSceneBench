@@ -106,7 +106,7 @@ Running a task in 3DSceneBench takes a few pictures of a scene and turns them in
 | **Memory for Docker** | 16 GB is enough to grade the Shared Office and the Pipe Maintenance Room. 48 GB grades all seven (see the table below). Docker Desktop gives containers 8 GB by default; raise it under Settings, Resources |
 | **Disk** | About 45 GB: 24 GB for the two images, 6 GB for the image models, 2 GB for the tasks, and room for each scene's own image |
 | **Time** | Up to 3 hours per scene for the agent, then grading: about 15 minutes for the small scenes, longer for the large ones. The scenes run one after another, so allow about a day for all seven |
-| **Model credit** | Up to 10 million output tokens of your model per scene |
+| **Model credit** | Up to 10 million output tokens of your model per scene. A run over that scores 0 |
 | **Accounts** | A Harbor account, and a Hugging Face account with access to DINOv3. Ask for the DINOv3 access first, on [its page](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m): it is under Meta's own licence and the approval can take a while |
 
 **1. Get the code and the benchmark.** [uv](https://docs.astral.sh/uv/getting-started/installation/) installs the two command-line tools without touching your system's Python:
@@ -176,14 +176,14 @@ The benchmark scores a world. It does not mind how the world was made, so there 
   </picture>
 </p>
 
-[**Way 1**](#way-1-your-agent-builds-the-worlds) is for testing a coding agent or a model. Harbor, the tool that runs the benchmark, starts your agent in each scene's container, and the agent builds the world there under the same limits as everyone else: 3 hours or 10 million output tokens per scene, and no internet. Choose this if your question is **"How good is this agent at building worlds?"**
+[**Way 1**](#way-1-your-agent-builds-the-worlds) is for testing a coding agent or a model. Harbor, the tool that runs the benchmark, starts your agent in each scene's container, and the agent builds the world there under the same limits as everyone else: 3 hours and 10 million output tokens per scene, and no internet. Choose this if your question is **"How good is this agent at building worlds?"**
 
 [**Way 2**](#way-2-you-bring-worlds-your-own-pipeline-built) is for testing a method you already have, such as a reconstruction pipeline or a scene generator. You build the worlds however you like, on any machine, and hand in the files. Choose this if your question is **"How good are the worlds my method makes?"**
 
 | | [Way 1: your agent builds](#way-1-your-agent-builds-the-worlds) | [Way 2: you bring worlds](#way-2-you-bring-worlds-your-own-pipeline-built) |
 |---|---|---|
 | Who writes `scene.xml` | A coding agent, inside the scene's container | Your own pipeline, anywhere |
-| Limits on building | 3 hours or 10 million output tokens per scene, no internet | None |
+| Limits on building | 3 hours and 10 million output tokens per scene, no internet | None |
 | Tests and scores | The same | The same |
 
 ### Way 1: your agent builds the worlds
@@ -424,7 +424,7 @@ Everything goes into `/output/scene/`; nothing outside that folder is scored.
 |---|---|
 | Machine | 2 CPUs, 16 GB of memory, no GPU |
 | Network | Only the agent's own model API. No web search, no web fetch, no outside files |
-| Budget | 3 hours or 10 million output tokens, reasoning included, whichever comes first |
+| Budget | 3 hours: then Harbor stops the agent. 10 million output tokens, reasoning included, counted from the run's Harbor record: a run over that, or with no count, scores 0. A changed time limit makes the run not count |
 | Software | Python 3.12 with MuJoCo 3.14, Genesis, NumPy, SciPy, PyTorch and trimesh; Blender 5.2 as a Python module |
 | Tools of ours | `check_scene.py`, the public checker, and `time_left` |
 | Output | Whatever is in `/output/scene/` when the run stops is what gets graded |

@@ -37,7 +37,7 @@ class TimeLeft(unittest.TestCase):
         text = T.report(100.0, 100.0 + 72 * 60 + 5, 180, 1_000_000)
         self.assertIn("Time used: 1 h 12 min of 3 h 00 min.", text)
         self.assertIn("Time left: at least 1 h 47 min.", text)
-        self.assertIn("1,000,000 output tokens", text)
+        self.assertIn("A run over 1,000,000 output tokens (your reasoning included) scores 0", text)
         self.assertIn("Time left: at least 4 min 30 s.", T.report(0.0, 175 * 60 + 30, 180))
 
     def test_the_command_reads_the_budget_beside_it(self):
