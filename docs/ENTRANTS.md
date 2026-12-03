@@ -239,6 +239,15 @@ Harbor's Terminus-2 runs too (`-a terminus-2`), but it sees only terminal text, 
 
 `-n 1` runs one task at a time. Each task is graded when its run ends, and the tests are timed, so two graders running at once can change a result. To run only some tasks, add `-i` with a name pattern: `-i "3dscenebench-003-l0"` runs only room 003.
 
+**The paper's setup (optional).** One build of each scene is enough to get your scores. Only to compare with the paper's numbers: the paper runs every agent at high reasoning effort (Claude Opus 5.5 and GPT-6 Astra also at max), builds every scene three times in the L0 setting, averages the three builds of each scene, and then averages over the scenes. To match it, add `--ak reasoning_effort=high` (or `max`) and `-k 3`, three attempts per task. This takes about three times as long as one build per scene:
+
+```bash
+harbor run -p 3dscenebench-mini -a claude-code -m anthropic/claude-opus-5-5 --ak disallowed_tools=WebFetch,WebSearch --ak reasoning_effort=high -k 3 -n 1
+harbor run -p 3dscenebench-mini -a codex -m openai/<model> --ak web_search=disabled --ak reasoning_effort=high -k 3 -n 1
+```
+
+For Claude Code, `reasoning_effort` sets `--effort`; for Codex, `model_reasoning_effort`. For models in OpenCode, the paper's runs set `reasoningEffort: "high"` in the model's options in OpenCode's config. `scripts/summarize.py` averages a scene's builds first, as the paper does.
+
 ## 6. Way 2: your pipeline builds the worlds, Harbor hands them in
 
 Step 1. Read the inputs. Every task folder holds:

@@ -204,6 +204,8 @@ harbor run -p 3dscenebench-mini -i "3dscenebench-003-l0" -a claude-code -m anthr
 harbor run -p 3dscenebench-mini -a claude-code -m anthropic/<model> --ak disallowed_tools=WebFetch,WebSearch -n 1
 ```
 
+One build of each scene is enough to get your scores. To compare with the paper's numbers, run its setup instead: high reasoning effort and three builds of every scene, which takes about three times as long ("The paper's setup" in [docs/ENTRANTS.md](docs/ENTRANTS.md#5-way-1-your-agent-works-in-the-tasks-container)).
+
 **Step 3. Read your scores.**
 
 ```bash
