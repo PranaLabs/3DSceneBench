@@ -1082,6 +1082,23 @@ def check_task_selection(out, selected, ids_path):
         )
 
 
+def nonrigid_case(results, room_dir):
+    """(path of the room's frozen nonrigid_case.json, None) when the task gets the non-rigid section, its format check
+    and the non-rigid verifiers; else (None, why not, or None when the room declares no non-rigid objects). A case with no
+    admitted units scores nothing in Genesis, so its task is written as a rigid room: an instruction that asks for
+    nonrigid.json "in this room" would send the agent after objects no test checks."""
+    sc = NS.side_file(results, NS.CASE)  # old names read too
+    if not (os.path.exists(sc) and os.path.exists(NS.side_file(room_dir))):
+        return None, None
+    with open(sc) as f:
+        units = json.load(f).get("units") or []
+    if not units:
+        return None, (
+            "its nonrigid_case.json has no admitted units, so the task has no non-rigid section, check or verifiers"
+        )
+    return sc, None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--work", required=True)
@@ -1219,12 +1236,9 @@ def main(argv=None):
             for d in (pics, os.path.join(pics, "extra")):
                 if os.path.exists(os.path.join(d, "render.json")):
                     os.remove(os.path.join(d, "render.json"))
-            sc = NS.side_file(
-                os.path.join(a.work, "results", room), NS.CASE
-            )  # rooms with non-rigid objects (old names read too)
-            nonrigid = (
-                sc if os.path.exists(sc) and os.path.exists(NS.side_file(os.path.join(a.work, "rooms", room))) else None
-            )
+            nonrigid, why = nonrigid_case(os.path.join(a.work, "results", room), os.path.join(a.work, "rooms", room))
+            if why:
+                print(f"note: room {room}: {why}", file=sys.stderr)
             gaps = (
                 L.audit(os.path.join(a.work, "rooms", room), case) if a.levels else []
             )  # dropped with a reason at calibration
