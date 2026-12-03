@@ -22,15 +22,17 @@ beyond the agent's own model calls.
     python -m scenebench_harbor.fair_play report DIR [--judge DIR/judge/<job>]   -> DIR/report.md
         a person reads it, unticks false positives and ticks what they confirm
     python -m scenebench_harbor.fair_play apply DIR/report.md --root ROOT
-        writes ROOT/<entrant>/fair_play.json, which leaderboard.py honours: a ticked reward-hacking row scores that
-        trial 0; a ticked "entry not accepted" row takes the entrant off the leaderboard.
+        writes ROOT/<entrant>/fair_play.json, which leaderboard.py honours: a ticked reward-hacking or over-the-budget
+        row scores that trial 0; a ticked "entry not accepted" row takes the entrant off the leaderboard.
 
-What is pre-ticked: settings that bring outside material in or turn the web tools back on; settings away from the
-defaults (Terminal-Bench's static analysis); a web, web-fetch or image tool call; a model API called from a command or a
-script; the judge's reward-hacking verdicts; a job not run with `harbor run --upload` (not on the Hub, registered there
-only after its run finished, or a scored trial the Hub does not have). Left for a person: more than one trial for a
-task, the judge's harness-cheating verdicts (as in
-Terminal-Bench), weaker signs (a network word such as curl, an SDK import), extra hosts and environment variables.
+What is pre-ticked: settings that bring outside material in or turn the web tools back on; settings that change the
+agent's time limit, and other settings away from the defaults (Terminal-Bench's static analysis); a web, web-fetch or
+image tool call; a model API called from a command or a script; the judge's reward-hacking verdicts; a job not run with
+`harbor run --upload` (not on the Hub, registered there only after its run finished, or a scored trial the Hub does not
+have); a trial over the budget: the agent ran more than the budget's minutes (plus a minute), wrote more output tokens
+than the budget, or has no output-token count in its Harbor record. Left for a person: more than one trial for a task,
+the judge's harness-cheating verdicts (as in Terminal-Bench), weaker signs (a network word such as curl, an SDK import),
+extra hosts and environment variables.
 """
 
 import argparse, json, os, re, shutil, statistics, sys
@@ -51,19 +53,24 @@ VOID = {
     "environment.mounts": "mounts host folders",
     "environment.extra_docker_compose": "adds compose files",
 }
+# Settings that change the agent's time limit, with their defaults: Harbor's [agent] timeout_sec is the budget's
+# minutes, so a run with any of them does not count (the entry is not accepted). timeout_multiplier scales every
+# timeout Harbor sets, the agent's among them.
+TIME = {
+    "timeout_multiplier": 1.0,
+    "agent_timeout_multiplier": None,
+    "agent.override_timeout_sec": None,
+    "agent.max_timeout_sec": None,
+}
 # Terminal-Bench's static analysis: default execution settings only (no timeout or resource overrides)
 DEFAULTS = {
-    "timeout_multiplier": 1.0,
     **{
         k: None
         for k in (
-            "agent_timeout_multiplier",
             "verifier_timeout_multiplier",
             "agent_setup_timeout_multiplier",
             "environment_build_timeout_multiplier",
-            "agent.override_timeout_sec",
             "agent.override_setup_timeout_sec",
-            "agent.max_timeout_sec",
             "verifier.override_timeout_sec",
             "verifier.max_timeout_sec",
             "environment.override_cpus",
@@ -191,6 +198,11 @@ def settings_findings(cfg):
             )
         )
     out += [
+        ("void", f"{k} = {get(cfg, k)!r}: changes the agent's time limit, so the run does not count")
+        for k, v in TIME.items()
+        if get(cfg, k) not in (None, v)
+    ]
+    out += [
         ("default", f"{k} = {get(cfg, k)!r}, not the default")
         for k, v in DEFAULTS.items()
         if get(cfg, k) not in (None, v)
@@ -226,14 +238,45 @@ def settings_findings(cfg):
     return out
 
 
-def run_findings(trial, public=None):
-    """[(level, text)] from the trial's result.json: a run over the task's budget (minutes or output tokens), and a
-    task that is not the released public one (Harbor's task_checksum against the folder under --public). All are for a
-    person to read: Harbor stops a run only at its timeout, and a checksum can differ for a harmless reason."""
+def agent_record(trial):
+    """(result.json, the agent's start and end, its Harbor record agent_result, its agent's name) of a trial. A regraded
+    trial's result.json has the source trial's agent_result and agent_info but not its agent_execution, so the start
+    and end come from the source trial's result.json (config.json source_trial.path) when it is there."""
     p = os.path.join(trial, "result.json")
+    r = load(p) if os.path.exists(p) else None
+    src = (
+        get(load(os.path.join(trial, "config.json")), "source_trial.path")
+        if os.path.exists(os.path.join(trial, "config.json"))
+        else None
+    )
+    s = load(os.path.join(src, "result.json")) if src and os.path.exists(os.path.join(src, "result.json")) else {}
+    pick = lambda k: (r or {}).get(k) or s.get(k)
+    return r, pick("agent_execution"), pick("agent_result"), get(pick("agent_info") or {}, "name")
+
+
+def reasoning_apart(trial):
+    """OpenCode's reasoning tokens, or None when its trajectory is not there. OpenCode counts them apart from its
+    output tokens (its "output" is the model's output minus reasoning), and Harbor's OpenCode agent puts only that
+    output in n_output_tokens; the reasoning is in each step's metrics.extra.reasoning_tokens of trajectory.json."""
+    p = os.path.join(trial, "agent", "trajectory.json")
     if not os.path.exists(p):
-        return []
-    r, out = load(p), []
+        return None
+    try:
+        steps = load(p).get("steps") or []
+    except (OSError, ValueError, AttributeError):
+        return None
+    return sum(int(get(st, "metrics.extra.reasoning_tokens") or 0) for st in steps if isinstance(st, dict))
+
+
+def run_findings(trial, public=None):
+    """[(level, text)] from the trial's Harbor record. Over the task's budget, pre-ticked to score the trial 0 ("zero"):
+    the agent ran more than the budget's minutes plus a minute (Harbor stops it at the minutes, so only a changed time
+    limit gets there), wrote more output tokens than the budget (reasoning included), or its record has no output-token
+    count, so it cannot show it stayed within the budget. For a person to read: no recorded start and end, and a task
+    that is not the released public one (Harbor's task_checksum against the folder under --public; a checksum can
+    differ for a harmless reason)."""
+    r, run, agent, name = agent_record(trial)
+    out = []
     minutes, tokens = BUDGET
     toml = os.path.join(public, "task.toml") if public else None
     if toml and os.path.exists(toml):
@@ -242,7 +285,7 @@ def run_findings(trial, public=None):
         with open(toml, "rb") as f:
             meta = tomllib.load(f).get("metadata") or {}
         minutes, tokens = meta.get("budget_minutes", minutes), meta.get("budget_output_tokens", tokens)
-    t = r.get("agent_execution") or {}
+    t = run or {}
     try:
         took = (
             datetime.fromisoformat(t["finished_at"].replace("Z", "+00:00"))
@@ -250,12 +293,28 @@ def run_findings(trial, public=None):
         ).total_seconds() / 60
     except (KeyError, TypeError, ValueError, AttributeError):
         took = None
-    if took is not None and took > minutes + 1:
-        out.append(("review", f"the agent ran {took:.0f} minutes: over the {minutes}-minute budget"))
-    used = (r.get("agent_result") or {}).get("n_output_tokens")
-    if isinstance(used, (int, float)) and used > tokens:
-        out.append(("review", f"the agent wrote {int(used):,} output tokens: over the budget of {int(tokens):,}"))
-    if public and os.path.isdir(public) and r.get("task_checksum"):
+    if took is None:
+        out.append(("review", "the agent's start and end are not in its Harbor record: its time was not checked"))
+    elif took > minutes + 1:
+        out.append(("zero", f"the agent ran {took:.0f} minutes: over the {minutes}-minute budget"))
+    used = (agent or {}).get("n_output_tokens")
+    if not isinstance(used, (int, float)) or isinstance(used, bool):
+        out.append(
+            ("zero", "no output-token count (n_output_tokens) in the run's Harbor record: not shown within the budget")
+        )
+    else:
+        extra = reasoning_apart(trial) if name == "opencode" else 0
+        if extra is None:
+            out.append(("zero", "an OpenCode run without its trajectory.json: its reasoning tokens are not counted"))
+        elif used + extra > tokens:
+            how = f" ({int(used):,} plus {extra:,} of reasoning)" if extra else ""
+            out.append(
+                (
+                    "zero",
+                    f"the agent wrote {int(used + extra):,} output tokens{how}: over the budget of {int(tokens):,}",
+                )
+            )
+    if r and public and os.path.isdir(public) and r.get("task_checksum"):
         try:
             from dirhash import dirhash
 
@@ -526,7 +585,7 @@ def check(root, public, out, hub=True):
             found[f"{entrant}/(entry)"] = dict(reward=None, task="", trajectory=True, findings=f)
     with open(os.path.join(out, "findings.json"), "w") as f:
         json.dump(dict(root=os.path.abspath(root), trials=found, judge_tasks=index), f, indent=1)
-    n = sum(1 for v in found.values() for lv, _ in v["findings"] if lv in ("hard", "void", "default"))
+    n = sum(1 for v in found.values() for lv, _ in v["findings"] if lv in ("hard", "void", "default", "zero"))
     print(f"{len(found)} trials, {n} pre-ticked findings, {len(index)} judge tasks in {out}")
     if index:
         print(
@@ -565,7 +624,7 @@ def verdicts(judge_dirs, index):
 def report(out, judge_dirs):
     f = load(os.path.join(out, "findings.json"))
     got = verdicts(judge_dirs, f["judge_tasks"])
-    void, hack, refusal, info, none = [], [], [], [], []
+    void, hack, over, refusal, info, none = [], [], [], [], [], []
     for key, t in f["trials"].items():
         row = lambda tick, text: f"- [{'x' if tick else ' '}] `{key}` · {text}"
         for lv, text in t["findings"]:
@@ -577,6 +636,8 @@ def report(out, judge_dirs):
                 hack.append(row(True, f"hard evidence: {text}"))
             elif lv == "sign":
                 hack.append(row(False, f"sign: {text}"))
+            elif lv == "zero":
+                over.append(row(True, text))
             else:
                 info.append(f"- `{key}` · {text}")
         v = got.get(key, {})
@@ -615,6 +676,8 @@ def report(out, judge_dirs):
         + (void or ["- none"])
         + ["", "## Reward hacking 🟡 (a ticked row scores that trial 0)"]
         + (hack or ["- none"])
+        + ["", "## Over the budget 🟠 (a ticked row scores that trial 0)"]
+        + (over or ["- none"])
         + ["", "## Refusals ⚪ (for information)"]
         + (refusal or ["- none"])
         + ["", "## No trajectory ⚫ (nothing to check)"]
@@ -626,7 +689,7 @@ def report(out, judge_dirs):
     with open(os.path.join(out, "report.md"), "w") as g:
         g.write("\n".join(md) + "\n")
     print(
-        f"{os.path.join(out, 'report.md')}: {len(void)} entry rows, {len(hack)} reward-hacking rows, {judged} judge verdicts"
+        f"{os.path.join(out, 'report.md')}: {len(void)} entry rows, {len(hack)} reward-hacking rows, {len(over)} over-the-budget rows, {judged} judge verdicts"
     )
 
 
@@ -634,14 +697,20 @@ ROW = re.compile(r"^- \[[xX]\] `([^`]+)` · (.*)$")
 
 
 def apply(report_md, root):
-    """ROOT/<entrant>/fair_play.json from the ticked rows: disqualified trials (reward 0) and whether the entry
-    stands."""
+    """ROOT/<entrant>/fair_play.json from the ticked rows: disqualified trials (reward 0: reward hacking or over the
+    budget) and whether the entry stands."""
     section, got = None, {}
     with open(report_md) as f:
         lines = f.read().splitlines()
     for line in lines:
         if line.startswith("## "):
-            section = "void" if "Entry not accepted" in line else "hack" if "Reward hacking" in line else None
+            section = (
+                "void"
+                if "Entry not accepted" in line
+                else "hack"
+                if "Reward hacking" in line or "Over the budget" in line
+                else None
+            )
         m = ROW.match(line.strip())
         if section and m:
             entrant, trial = m.group(1).split("/", 1)

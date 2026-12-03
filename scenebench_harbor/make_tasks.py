@@ -18,10 +18,11 @@ scores come from `harbor job regrade <job> -p OUT/private`. Rooms come from the 
 (WORK/rooms/<room>, WORK/results/<room>/case.json, ready in check.json). A room's about.md says in a
 sentence or two what kind of room it is; its tasks are listed under it. A room's budget.json sets
 its grader's CPUs, memory and minutes. The agent's budget is the same for every task, whatever its level or room:
-wall-clock work minutes and output tokens (reasoning included), the run stops at whichever comes first (--budget
-MINUTESm:TOKENS, default BUDGET). It goes in the instruction, in task.toml [metadata] budget_minutes and
-budget_output_tokens (the run infrastructure enforces these), and in [agent] timeout_sec, Harbor's backstop only, behind
-the infrastructure's own stop: the minutes plus a margin.
+wall-clock work minutes and output tokens, reasoning included (--budget MINUTESm:TOKENS, default BUDGET). It goes in the
+instruction and in task.toml [metadata] budget_minutes and budget_output_tokens. The minutes are also [agent]
+timeout_sec, exactly: Harbor stops the agent then, and still collects /output/scene and grades it. The tokens are
+checked after the run: fair_play scores a trial 0 when Harbor's record of it (agent_result.n_output_tokens) is over the
+budget or missing.
 Usage: python -m scenebench_harbor.make_tasks --work WORK --out OUT [--pictures 1 2 4] [--org pranalabs-ai-team]
        [--grader-base 3dscenebench-grader:dev] [--grader-cpus 8] [--room-ids FILE] [--budget 180m:10000000]
 """
@@ -500,7 +501,8 @@ def routine(names, extra, nonrigid, given, budget):
         "Run the format checker until the world loads and runs, and test it with the MuJoCo"
         + (" and Genesis" if nonrigid else "")
         + " installed in the container.",
-        f"Stop within {time} or {budget[1]:,} output tokens, whichever comes first (`time_left` shows the time left): the scene in `/output/scene` at that moment is scored.",
+        f"Keep `/output/scene` up to date: Harbor stops you after {time} (`time_left` shows the time left), and the scene "
+        + f"there at that moment is scored. Stay within {budget[1]:,} output tokens: a run over them scores 0.",
     ]
 
 
@@ -730,15 +732,14 @@ def budget(room_dir, cpus):
     return dict(d, **{k: int(v) for k, v in g.items()})
 
 
-# The agent's budget, the same for every task (every level and room): (wall-clock work minutes, output tokens), the run
-# stops at whichever comes first.
+# The agent's budget, the same for every task (every level and room): (wall-clock work minutes, output tokens). Harbor
+# stops the agent at the minutes; a run over the tokens scores 0 (fair_play).
 # Harbor stops an image build after [environment] build_timeout_sec, 10 minutes unless a task says otherwise, and it
 # uses this one value for the grader's image too ([verifier.environment] build_timeout_sec is not read for that). The
 # tools image takes longer than 10 minutes on a machine that has never built it, and a private grader renders the
 # reference room while it builds, so every task gives an hour.
 BUILD_TIMEOUT_S = 3600.0
-BUDGET = (180, 10_000_000)
-MARGIN_S = 15 * 60  # Harbor's timeout: the budget's minutes plus a margin, behind the run infrastructure's own stop
+BUDGET = (180, 10_000_000)  # Harbor's [agent] timeout_sec is the minutes exactly, with no margin
 # The agent's container, the same for every task. 16 GB.
 AGENT_CPUS, AGENT_MEMORY_MB = 2, 16384
 # The public task's format check.
@@ -749,8 +750,10 @@ def budget_text(minutes, tokens):
     """The instruction's Budget section: the same words in every task."""
     time = f"{minutes // 60} hour{'' if minutes == 60 else 's'}" if minutes % 60 == 0 else f"{minutes} minutes"
     return (
-        f"You can work for up to {time} or generate up to {tokens:,} output tokens (your reasoning included), whichever\n"
-        "comes first. Then the run stops, and the verifiers score the scene that is in `/output/scene` at that moment.\n"
+        f"You can work for up to {time}. Then Harbor stops your agent, and the verifiers score the scene that is in\n"
+        "`/output/scene` at that moment.\n"
+        f"You can generate up to {tokens:,} output tokens, your reasoning included. They are counted from your run's\n"
+        "Harbor record. A run over that number scores 0, and so does a run whose record has no count.\n"
         "Run `time_left` to see how much time is left. It never shows more than you have. "
         f"You have {AGENT_CPUS} CPUs and {AGENT_MEMORY_MB // 1024} GB of memory."
     )
@@ -794,7 +797,7 @@ def task_toml(
         f'schema_version = "1.3"\nartifacts = ["/output/scene"]\n\n[task]\nname = "{org}/{name}"\n'
         f'description = "Build room {room} as a functional and reusable world in MuJoCo from {pictures} picture(s)"\nkeywords = ["scenebench", "3d", "simulation"]\n\n'
         f'[metadata]\nroom = "{room}"\npictures = {pictures}\nbudget_minutes = {budget[0]}\nbudget_output_tokens = {budget[1]}\n\n'
-        f"[agent]\ntimeout_sec = {60.0 * budget[0] + MARGIN_S}\n{agent}\n"
+        f"[agent]\ntimeout_sec = {60.0 * budget[0]}\n{agent}\n"
         f'[environment]\ncpus = {AGENT_CPUS}\nmemory_mb = {AGENT_MEMORY_MB}\nbuild_timeout_sec = {BUILD_TIMEOUT_S}\nnetwork_mode = "no-network"\n\n[verifier]\nenvironment_mode = "separate"\ntimeout_sec = {60.0 * minutes + extra_s if grader else 600.0}\n'
         f'network_mode = "no-network"\n\n{ver}'
     )
@@ -1107,7 +1110,7 @@ def main(argv=None):
         type=parse_budget,
         default=BUDGET,
         metavar="MINUTESm:TOKENS",
-        help=f"the agent's budget for every task, wall-clock work minutes and output tokens, whichever comes first (default {BUDGET[0]}m:{BUDGET[1]})",
+        help=f"the agent's budget for every task: wall-clock work minutes (Harbor's agent timeout) and output tokens (over them scores 0) (default {BUDGET[0]}m:{BUDGET[1]})",
     )
     ap.add_argument(
         "--waiting-words",
