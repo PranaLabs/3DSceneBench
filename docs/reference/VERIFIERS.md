@@ -59,11 +59,11 @@ A reference object with no partner is missing, and every check on it fails. An o
 
 **Weights.** Every geometry part is a mean weighted by object. An object a robot task moves or places things on weighs 2. An object with n moving parts weighs 1 + ln(n). Everything else weighs 1.
 
-**Groups.** Five or more small objects of one word under one container (books on a shelf, fries in a tray) are scored as one object: present, about as many (within 30%), in the right region, and at rest.
+**Groups.** Five or more small objects of one word under one container (books on a shelf, fries in a tray) are scored as one object: present, about as many (within 30%), in the right region, and at rest. A group weighs the larger of 1 + ln(members) and its heaviest member's weight.
 
 | No. | Verifier | How it decides | Score |
 |---|---|---|---|
-| G1.1 | Inventory | F1 = 2M / (objects built + objects required), where M is the reference objects the pairing found. Each extra object counts against it | `inventory` |
+| G1.1 | Inventory | Weighted F1 = 2·W(M) / (W(I) + W(M) + E) (the paper's Eq. 3). I is the reference objects, M those the pairing found, W the sum of their weights (Weights and Groups, above; a group counts once), and E the extra objects that pair with nothing, 1 each (the leftovers of a group's word count once) | `inventory` |
 | G2.1 | Shape | Surface F-score of each paired object against the true one: 3,000 surface samples, scaled to unit size, best of four quarter turns, within 3% of the diagonal | `shape` |
 | G2.3 | Pose and size | Position within 10 cm, each side within a factor of 1.25 of the true length, and a long object's long axis within 30 degrees. Credit is smooth, as described below. A missing object earns 0 | `pose_size` |
 | G3.1 | Relations | Each "on" relation of the reference room holds: an object that rests on another object there rests on the same one in the world (calibration builds only "on" relations; the floor and walls are not relations). It also needs contact once the world has settled, so a lamp fixed 5 mm above its desk fails | `relations` |
