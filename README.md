@@ -326,7 +326,7 @@ Scenes with non-rigid objects add a `nonrigid_report.json`, and scenes with thei
 | **Inventory** | Which objects exist: precision and recall of matched objects |
 | **Shape** | The surface of each matched object, after removing position and scale |
 | **Pose and size** | Each object's centre and side lengths, within tolerance |
-| **Relations** | What rests on, sits in or stands next to what |
+| **Relations** | What rests on what |
 | **Placement** | Objects are supported, do not sink into each other, and are inside the room |
 
 **Functionality** is the mean of four levels:

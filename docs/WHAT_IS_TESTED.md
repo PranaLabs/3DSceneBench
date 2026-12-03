@@ -54,7 +54,7 @@ Geometry looks at your world as you hand it in, before anything moves.
 - **Inventory:** the right objects, in the right numbers, by category.
 - **Shape:** the surface of each matched object, compared with the true one's.
 - **Pose and size:** each object's position, the direction of its long side, and its size along each side.
-- **Relations:** what is on, inside or next to what, and which way things face.
+- **Relations:** what rests on what. An object that rests on another object in the reference room must rest on the same one in yours, touching it once your world has settled.
 - **Placement:** each object is held up by what is under it, does not sink into other objects, and stays inside the room.
 - **Fluids and soft bodies:** the amount of each fluid and the size of each soft body.
 

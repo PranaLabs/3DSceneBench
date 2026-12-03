@@ -318,7 +318,7 @@ EVALUATION = """## Evaluation
 | Part | What it checks |
 |---|---|
 | **Loads and runs** (the gate) | Your file loads in MuJoCo 3.14 and steps without blowing up. A file that does not load scores 0 on every part. If the scene blows up, the verifiers switch off the objects that cause it and score the rest. |
-| **Geometry** | Which objects are there. Their shapes, positions, directions and sizes. What rests on or sits next to what. Whether everything is held up and inside the room. Where a robot base can drive. |
+| **Geometry** | Which objects are there. Their shapes, positions, directions and sizes. What rests on what. Whether everything is held up and inside the room. Where a robot base can drive. |
 | **Functionality**, in four levels (balance, response, affordance, interaction) | How objects react to pushes and tilts. Whether doors, drawers and lids open by force through their whole range. Whether containers keep what is dropped in, and let it fall out when turned over. Whether shelves and drawers carry loads. Whether objects can be grasped. Whether the room's everyday tasks work, done by a robot (the RB-Y1) or by the verifiers' own grasps and forces. |
 | **Appearance** | The verifiers render your world from 16 cameras you were not given and compare the renders with renders of the real room. The cameras come in two groups of eight, `same_height` and `high_low`. Each one is tied to one input camera, stands at least 0.5 m, or 15 degrees around the room centre, away from every input camera, and stands at a height inside the room. |
 

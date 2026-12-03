@@ -66,7 +66,7 @@ A reference object with no partner is missing, and every check on it fails. An o
 | G1.1 | Inventory | F1 = 2M / (objects built + objects required), where M is the reference objects the pairing found. Each extra object counts against it | `inventory` |
 | G2.1 | Shape | Surface F-score of each paired object against the true one: 3,000 surface samples, scaled to unit size, best of four quarter turns, within 3% of the diagonal | `shape` |
 | G2.3 | Pose and size | Position within 10 cm, each side within a factor of 1.25 of the true length, and a long object's long axis within 30 degrees. Credit is smooth, as described below. A missing object earns 0 | `pose_size` |
-| G3.1 | Relations | Each "on", "inside", "next to" and "facing" relation of the reference room holds. An "on" relation also needs contact once the world has settled, so a lamp fixed 5 mm above its desk fails | `relations` |
+| G3.1 | Relations | Each "on" relation of the reference room holds: an object that rests on another object there rests on the same one in the world (calibration builds only "on" relations; the floor and walls are not relations). It also needs contact once the world has settled, so a lamp fixed 5 mm above its desk fails | `relations` |
 | G3.2 | Placement | Each object is held up by what is under it (or mounted, as in the reference room), is not sunk more than 2 mm into another, and is inside the room. An extra object that floats or sinks counts against it | `placement` |
 | S0.1 | Fluid amount | The fluid's volume is within a factor of 2 of the true one | with pose and size |
 | P0 | Soft body and thin shell pose | G2.3 on the declared shape of a non-rigid object | with pose and size |
