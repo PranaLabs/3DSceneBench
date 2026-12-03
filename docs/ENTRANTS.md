@@ -193,7 +193,7 @@ uv venv -p 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements/core.txt
 ```
 
-Then get the tasks. They are not in this repository: `harbor download pranalabs-ai-team/3dscenebench-mini@v1.0.0`, run from the repository's root, fetches a folder `3dscenebench-mini/` with one sub-folder per task, so a task's instruction is at `3dscenebench-mini/3dscenebench-003-l0/instruction.md`. This is 3DSceneBench mini: seven of the 49 rooms, one from each category, seven tasks. Each task carries its reference room in its `tests/` folder, for grading only; the other 42 rooms are coming soon. Build the grader image once, as "Requirements" in the [README](../README.md#requirements) shows: every task grades with it. The run and submission commands need this folder first.
+Then get the tasks. They are not in this repository: `harbor download pranalabs-ai-team/3dscenebench-mini@v4.0.0`, run from the repository's root, fetches a folder `3dscenebench-mini/` with one sub-folder per task, so a task's instruction is at `3dscenebench-mini/3dscenebench-003-l0/instruction.md`. This is 3DSceneBench mini: seven of the 49 rooms, one from each category, seven tasks. Each task carries its reference room in its `tests/` folder, for grading only; the other 42 rooms are coming soon. Build the grader image once, as "Requirements" in the [README](../README.md#requirements) shows: every task grades with it. The run and submission commands need this folder first.
 
 ## 5. Way 1: your agent works in the task's container
 
