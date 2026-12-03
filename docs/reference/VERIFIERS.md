@@ -113,7 +113,7 @@ Push, tilt and slide overlap on purpose. Push sees weight times friction, tilt s
 |---|---|---|
 | F3.1 | Door or drawer (one per object) | Each joint matches the true one, component by component (below). The unit is the share of the object's joints that pass |
 | F3.2 | Container retention (one per declared opening) | A 2 cm ball sent in through the opening gets all the way in and stays: carried along when a movable container is lifted, walled in by a fixed one |
-| F3.3 | Grasp and lift | Two fingers lift the object 20 cm at about the reference room's grip force: it slips at a weaker grip and lifts at a stronger one |
+| F3.3 | Grasp and lift | Two fingers close across the object at its centre-of-mass height and move up 20 cm in 1 s (the target). The object counts as lifted if it rises at least 15 cm (the pass bar). With F* the grip force that lifts the reference object, the object must slip at F*/2 and be lifted at 2F* |
 | F3.5 | Declared contents | What the reference room says a container holds rises with it when it is lifted 10 cm |
 | F3.6 | Turn over | What a container or small holder holds falls out when it is turned upside down, as in the reference room |
 
